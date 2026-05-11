@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <title>AI 英文單字練習卡</title>
+    <style>
+        /* 這裡是網頁的視覺設計 */
+        body { font-family: "Microsoft JhengHei", Arial, sans-serif; text-align: center; background-color: #f7f9fc; margin: 0; padding: 20px; }
+        h1 { color: #2c3e50; }
+        #webcam-container { margin: 20px auto; border: 8px solid #ffffff; border-radius: 20px; overflow: hidden; width: 300px; height: 300px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        #display-box { font-size: 48px; font-weight: bold; color: #e67e22; margin: 20px; min-height: 60px; }
+        
+        #input-area { 
+            margin: 20px auto; 
+            padding: 20px; 
+            background: white; 
+            border-radius: 15px; 
+            display: none; /* 一開始隱藏 */
+            width: 350px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+        }
+        input { font-size: 28px; padding: 10px; width: 80%; border: 2px solid #ddd; border-radius: 10px; text-align: center; outline: none; }
+        input:focus { border-color: #3498db; }
+        #result-msg { font-size: 24px; margin-top: 15px; font-weight: bold; height: 30px; }
+        
+        .hint { color: #7f8c8d; font-size: 14px; }
+    </style>
+</head>
+<body>
+
+    <h1>🍎 AI 英文單字練習 🍓</h1>
+    <p class="hint">請對著鏡頭出示你的水果卡片</p>
+    
+    <div id="webcam-container"></div>
+    
+    <div id="display-box">載入中...</div>
+
+    <div id="input-area">
+        <p style="font-size: 18px; color: #34495e;">請在下方輸入練習單字：</p>
+        <input type="text" id="user-input" placeholder="打字在這裡..." autocomplete="off">
+        <div id="result-msg"></div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+
+    <script>
+        // 【第一步】請把下面這行換成你剛剛在網站上複製的「共用連結」
+        const URL = "https://teachablemachine.withgoogle.com/models/DbbnwlJF7/"; 
+
+        // 【第二步】字典設定 (請確保左邊的英文跟你在模型設定的一模一樣)
+        const dictionary = {
+            "apple": "蘋果",
+            "orange": "橘子",
+            "strawberry": "草莓"
+        };
+
+        let model, webcam, currentTarget = "";
+
+        // 初始化 AI 模型與相機
+        async function init() {
+            try {
+                const modelURL = URL + "model.json";
+                const metadataURL = URL + "metadata.json";
+
+                model = await tmImage.load(modelURL, metadataURL);
+                webcam = new tmImage.Webcam(300, 300, true); 
+                await webcam.setup(); 
+                await webcam.play();
+                
+                document.getElementById("webcam-container").appendChild(webcam.canvas);
+                document.getElementById("display-box").innerText = "準備好了！請出示卡片";
+                window.requestAnimationFrame(loop);
+            } catch (e) {
+                document.getElementById("display-box").innerText = "載入失敗，請檢查連結";
+            }
+        }
+
+        async function loop() {
+            webcam.update();
+            await predict();
+            window.requestAnimationFrame(loop);
+        }
+
+        async function predict() {
+            const prediction = await model.predict(webcam.canvas);
+            
+            let bestMatch = "";
+            let highestProb = 0;
+
+            for (let i = 0; i < prediction.length; i++) {
+                if (prediction[i].probability > 0.9) { // 信心度超過 90%
+                    bestMatch = prediction[i].className;
+                }
+            }
+
+            // 如果辨識到新的東西，且不是背景 (background)
+            if (bestMatch !== "" && bestMatch !== "background" && bestMatch !== currentTarget) {
+                currentTarget = bestMatch;
+                let chinese = dictionary[bestMatch.toLowerCase()] || "未知物體";
+                
+                // 1. 顯示中英文
+                document.getElementById("display-box").innerText = `${chinese} ${bestMatch.toUpperCase()}`;
+                
+                // 2. 語音朗讀 (唸英文單字)
+                window.speechSynthesis.cancel(); // 先停止之前的聲音
+                let utterance = new SpeechSynthesisUtterance(bestMatch);
+                utterance.lang = 'en-US';
+                window.speechSynthesis.speak(utterance);
+
+                // 3. 顯示打字練習區並清空
+                document.getElementById("input-area").style.display = "block";
+                document.getElementById("user-input").value = "";
+                document.getElementById("result-msg").innerText = "";
+                document.getElementById("user-input").focus(); // 自動幫你點擊輸入框
+            }
+        }
+
+        // 偵測打字是否正確
+        document.getElementById("user-input").addEventListener("input", function(e) {
+            let userTyped = e.target.value.toLowerCase().trim();
+            let goal = currentTarget.toLowerCase();
+
+            if (userTyped === goal) {
+                document.getElementById("result-msg").innerText = "✅ 正確！太厲害了！";
+                document.getElementById("result-msg").style.color = "#27ae60";
+            } else if (goal.startsWith(userTyped)) {
+                document.getElementById("result-msg").innerText = "✍️ 拼寫正確，繼續加油...";
+                document.getElementById("result-msg").style.color = "#f39c12";
+            } else {
+                document.getElementById("result-msg").innerText = "❌ 拼錯了喔，再檢查看看";
+                document.getElementById("result-msg").style.color = "#e74c3c";
+            }
+        });
+
+        // 執行
+        init();
+    </script>
+</body>
+</html>
